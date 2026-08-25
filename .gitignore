@@ -1,0 +1,17 @@
+# setup.py로 생성되는 개인 설정 (API 키)
+local_secrets.py
+kakao_token.json
+
+# 실행 시 생성되는 상태/로그 파일
+portfolio_state.json
+*.log
+*_log.txt
+
+# 파이썬
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# macOS
+.DS_Store
