@@ -5,7 +5,7 @@
 """
 from dataclasses import dataclass, field
 from pandas.tseries.offsets import BDay
-from config import PORTFOLIO_CONFIG
+from config import PORTFOLIO_CONFIG, PARK_CONFIG
 
 
 @dataclass
@@ -26,6 +26,10 @@ class PaperPortfolio:
         self.trade_log = []          # 모든 매수/매도 기록
         self.equity_curve = []       # (date, total_value) 기록
         self.cooldown_until = {}     # {ticker: 이 날짜 이전에는 재매수 금지}
+        # 노는 현금을 넣어 두는 ETF (PARK_CONFIG). 슬롯(max_positions)에는 포함하지 않는다.
+        self.park_ticker = PARK_CONFIG["ticker"] if PARK_CONFIG.get("enabled") else None
+        self.park_shares = 0.0
+        self.park_price = None
 
     # ── 매수 ──
     def buy(self, ticker: str, date, price: float):
@@ -40,6 +44,7 @@ class PaperPortfolio:
 
         total_equity = self.total_value({ticker: price})
         budget = total_equity * cfg["position_size_pct"]
+        self._raise_cash_from_park(budget, date)
         budget = min(budget, self.cash)
         if budget < price:
             return False  # 1주도 못 삼
@@ -145,11 +150,48 @@ class PaperPortfolio:
             if pos.hold_days >= cfg["max_hold_days"]:
                 self.sell(ticker, date, close, reason="max_hold_days")
 
+    # ── 노는 현금 ETF ──
+    def _park_fee(self, amount: float) -> float:
+        return amount * PORTFOLIO_CONFIG["commission_pct"] / 100
+
+    def _raise_cash_from_park(self, need: float, date):
+        """매수 자금이 모자라면 ETF를 필요한 만큼 판다."""
+        if not self.park_ticker or self.park_shares <= 0 or not self.park_price or self.cash >= need:
+            return
+        amount = min((need - self.cash) * 1.001, self.park_shares * self.park_price)
+        self.park_shares -= amount / self.park_price
+        self.cash += amount - self._park_fee(amount)
+        self.trade_log.append({
+            "date": date, "ticker": self.park_ticker, "action": "PARK_SELL",
+            "price": round(self.park_price, 2), "shares": round(amount / self.park_price, 4),
+            "amount": round(amount, 0), "reason": "fund_buy",
+        })
+
+    def park_idle_cash(self, date):
+        """노는 돈(현금+ETF)의 frac 비율이 ETF가 되도록 남는 현금을 ETF로 산다."""
+        if not self.park_ticker or not self.park_price:
+            return
+        park_value = self.park_shares * self.park_price
+        gap = PARK_CONFIG["frac"] * (self.cash + park_value) - park_value
+        if gap <= 0 or gap < self.cash * 0.01:
+            return
+        amount = min(gap, self.cash)
+        shares = (amount - self._park_fee(amount)) / self.park_price
+        self.park_shares += shares
+        self.cash -= amount
+        self.trade_log.append({
+            "date": date, "ticker": self.park_ticker, "action": "PARK_BUY",
+            "price": round(self.park_price, 2), "shares": round(shares, 4),
+            "amount": round(amount, 0), "reason": "idle_cash",
+        })
+
     def total_value(self, price_map: dict) -> float:
         value = self.cash
         for ticker, pos in self.positions.items():
             price = price_map.get(ticker, pos.entry_price)
             value += pos.shares * price
+        if self.park_shares:
+            value += self.park_shares * price_map.get(self.park_ticker, self.park_price or 0)
         return value
 
     def record_equity(self, date, price_map: dict):

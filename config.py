@@ -60,6 +60,16 @@ PORTFOLIO_CONFIG = {
     "reentry_cooldown_days": 5,
 }
 
+# ── 노는 현금 ETF 대기 ─────────────────────────────────────
+# 신호가 없을 때 현금을 그냥 두지 않고 ETF에 넣어 두었다가, 매수 신호가 나오면 필요한 만큼 팔아서 쓴다.
+# 백테스트(2024-12~2026-11, 비용 편도 0.15%): 현금 대기 +27.0%/낙폭 -23% → 고배당주 100% +62.9%/낙폭 -36%
+# (experiments/exp_park_options.py)
+PARK_CONFIG = {
+    "enabled": True,
+    "ticker": "161510.KS",   # PLUS 고배당주
+    "frac": 1.0,             # 노는 돈(현금+ETF) 중 ETF로 둘 비율
+}
+
 # ── 대상 종목 유니버스 (원하는 종목으로 자유롭게 수정) ─────────
 WATCHLIST_KR = [
     "005930.KS",  # 삼성전자
@@ -93,7 +103,7 @@ WATCHLIST_KR = [
     "259960.KS",  # 크래프톤
     "036570.KS",  # 엔씨소프트
     "326030.KS",  # SK바이오팜
-    "086520.KS",  # 에코프로
+    "086520.KQ",  # 에코프로
     "247540.KS",  # 에코프로비엠
     "003670.KS",  # 포스코퓨처엠
     "078930.KS",  # GS
@@ -109,6 +119,14 @@ WATCHLIST_KR = [
     "196170.KQ",  # 알테오젠
     "240810.KQ",  # 원익IPS
 ]
+
+# 국내 유니버스는 update_universe.py가 만든 universe_kr.py(코스피 시총 상위 100)를 우선 사용.
+# 파일이 없으면 위의 수동 목록을 그대로 쓴다.
+try:
+    from universe_kr import UNIVERSE_KR, UNIVERSE_KR_NAMES
+    WATCHLIST_KR = UNIVERSE_KR
+except ImportError:
+    UNIVERSE_KR_NAMES = {}
 
 WATCHLIST_US = [
     "AAPL", "MSFT", "NVDA", "TSLA", "AMZN",
@@ -134,13 +152,14 @@ TICKER_NAMES = {
     "009830.KS": "한화솔루션", "009150.KS": "삼성전기", "034220.KS": "LG디스플레이",
     "090430.KS": "아모레퍼시픽", "097950.KS": "CJ제일제당", "015760.KS": "한국전력",
     "000810.KS": "삼성화재", "259960.KS": "크래프톤", "036570.KS": "엔씨소프트",
-    "326030.KS": "SK바이오팜", "086520.KS": "에코프로", "247540.KS": "에코프로비엠",
+    "326030.KS": "SK바이오팜", "086520.KQ": "에코프로", "247540.KS": "에코프로비엠",
     "003670.KS": "포스코퓨처엠", "078930.KS": "GS", "086280.KS": "현대글로비스",
-    "003490.KS": "대한항공", "352820.KS": "하이브",
+    "003490.KS": "대한항공", "352820.KS": "하이브", "161510.KS": "PLUS 고배당주",
     "277810.KQ": "레인보우로보틱스", "108860.KQ": "셀바스AI", "263750.KQ": "펄어비스",
     "005290.KQ": "동진쎄미켐", "141080.KQ": "리가켐바이오", "112040.KQ": "위메이드",
     "196170.KQ": "알테오젠", "240810.KQ": "원익IPS",
 }
+TICKER_NAMES.update(UNIVERSE_KR_NAMES)
 
 
 def display_name(ticker: str) -> str:
@@ -161,4 +180,22 @@ KAKAO_CONFIG = {
     "rest_api_key": KAKAO_REST_API_KEY,
     "redirect_uri": "https://localhost:3000",   # 카카오 로그인 설정에 등록한 Redirect URI와 동일해야 함
     "news_per_ticker": 2,                       # 보유 종목당 첨부할 뉴스 헤드라인 개수
+}
+
+
+# ── 한국투자증권 Open API 모의투자 연동 (선택사항) ────────────────
+# 설정하면 daily_run.py가 내부 시뮬레이션 매수/매도 시 실제 KIS 모의투자 계좌에도
+# 동일한 주문을 넣습니다 (국내주식만 해당, 미국주식은 미지원).
+# 설정 방법은 README 참고 (setup.py 실행).
+try:
+    from local_secrets import KIS_APP_KEY, KIS_APP_SECRET, KIS_ACCOUNT_NO, KIS_ACCOUNT_PRODUCT_CD
+except ImportError:
+    KIS_APP_KEY = KIS_APP_SECRET = KIS_ACCOUNT_NO = KIS_ACCOUNT_PRODUCT_CD = None
+
+KIS_CONFIG = {
+    "enabled": bool(KIS_APP_KEY and KIS_APP_SECRET and KIS_ACCOUNT_NO),
+    "app_key": KIS_APP_KEY,
+    "app_secret": KIS_APP_SECRET,
+    "account_no": KIS_ACCOUNT_NO,
+    "account_product_cd": KIS_ACCOUNT_PRODUCT_CD or "01",
 }

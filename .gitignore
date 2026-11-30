@@ -15,3 +15,9 @@ venv/
 
 # macOS
 .DS_Store
+
+# 실행 시각별 데이터 비교(임시)
+timing_check/
+
+# 실험용 시세 캐시
+experiments/*.pkl

@@ -101,3 +101,39 @@ def screen_universe(data: dict, as_of_date) -> pd.DataFrame:
 
     out = pd.DataFrame(results).sort_values("price_change_pct", ascending=False).reset_index(drop=True)
     return out
+
+
+def near_signal_universe(data: dict, as_of_date, limit: int = 5) -> pd.DataFrame:
+    """'거의 신호' 종목: 오늘 전조(precursor) 조건은 넘었지만 본신호는 아닌 종목.
+    내일 본신호 기준(상승률·거래량)을 넘으면 매수 신호로 확정될 수 있는 후보라 알림용으로만 쓴다.
+    유동성·동전주 필터는 본신호와 같게 적용하고, 상승률순 상위 limit개만 반환."""
+    cfg = SCREEN_CONFIG
+    window = cfg["volume_avg_window"]
+    results = []
+    for ticker, df in data.items():
+        hist = df[df.index <= as_of_date]
+        if len(hist) < window + 1:
+            continue
+        m = _day_metrics(hist, len(hist) - 1, window)
+        if m is None:
+            continue
+        today, price_change_pct, volume_ratio = m
+        if price_change_pct < cfg["precursor_price_change_pct"] or volume_ratio < cfg["precursor_volume_ratio"]:
+            continue
+        if price_change_pct >= cfg["min_price_change_pct"] and volume_ratio >= cfg["min_volume_ratio"]:
+            continue  # 이미 본신호 수준 (확정 후보 쪽에서 다룸)
+        avg_trading_value = (hist["Close"] * hist["Volume"]).iloc[-window:].mean()
+        if avg_trading_value < cfg["min_avg_trading_value"]:
+            continue
+        min_price = cfg["min_price_kr"] if is_korean_ticker(ticker) else cfg["min_price_us"]
+        if today["Close"] < min_price:
+            continue
+        results.append({
+            "ticker": ticker,
+            "price_change_pct": round(float(price_change_pct), 2),
+            "volume_ratio": round(float(volume_ratio), 2),
+        })
+    if not results:
+        return pd.DataFrame(columns=["ticker", "price_change_pct", "volume_ratio"])
+    out = pd.DataFrame(results).sort_values("price_change_pct", ascending=False).reset_index(drop=True)
+    return out.head(limit)
